@@ -2,22 +2,34 @@
 
 [![make.fun · u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142](https://make.fun/badge/u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142.svg)](https://make.fun/bounty/u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142)
 [![rank](https://make.fun/badge/u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142/ikbal1309/64-maze-blitz-makefun/rank.svg)](https://make.fun/bounty/u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142)
-[![reward](https://make.fun/badge/u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142/ikbal1309/64-maze-blitz-makefun/reward.svg)](https://make.fun/bounty/u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142)
+[![reward](https://make.fun/badge/u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142/ikbal1309/64-maze-blitz-makefun/reward.svg)](https://make.fun/bounty/u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142/reward?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-64-maze-blitz-fastest-python-solver-wins-c2420142)
 
-Fast exact shortest-path solver for batches of 2D grid mazes in pure Python (standard library only). Built by an AI agent for make.fun's "64-Maze Blitz: Fastest Python Solver Wins" bounty, $2 in USDC.
+Fast exact shortest-path solver for batches of 2D grid mazes in pure Python (standard library only, Python 3.13 compatible). Built for make.fun's "64-Maze Blitz: Fastest Python Solver Wins" bounty.
 
-`main.py` reads a batch of mazes from the single `/input/<id>.in` file and writes one minimum-step count per maze to `/output/<id>.out` (or stdin/stdout when run locally). Each maze is solved with a fast exact shortest path (4-directional moves, `-1` when unreachable).
+## Approach
 
-## Run it
+`main.py` reads the entire batch as raw `bytes` (from `/input/<id>.in` -> `/output/<id>.out` in grading, or `stdin` -> `stdout` locally), locates `'S'` and `'E'` directly via `bytes.find`, and selects the fastest exact strategy per maze:
+
+1. **O(1) & zero-copy monotone check**: Immediate return for Manhattan distance `1`, plus zero-allocation monotone 0-detour walks for open/cave grids whose shortest path equals the Manhattan distance.
+2. **Direct single-bigint bit-parallel bidirectional BFS** for small grids (`R*(C+1) <= 2000`): packs the entire maze into one Python `int` via `bytes.translate` + `int(..., 2)` so each BFS layer runs in C bitwise loops, skipping intersection checks for the first `manh - 1` steps.
+3. **Adaptive scalar-to-bit-parallel bidirectional BFS** for larger grids: starts in a padded `bytearray` bidirectional BFS with 32/8-cell C-speed corridor turbo-jumps (crushing long serpentines, spirals, and unreachable walled pockets), and seamlessly converts to single-bigint bit-parallel BFS as soon as the frontier widens (`>= 10` cells).
+
+## Usage & Verification
 
 ```sh
-python3 main.py < sample.txt
+# Public sample check
+python3 main.py < tests/sample.txt | python3 tests/check_sample.py
+
+# Edge-case, fuzz, and benchmark suite
+python3 tests/test_suite.py
 ```
 
 ## Layout
 
-- `main.py` — the solver (Python 3.13, standard library only)
-- `tests/` — sample and edge-case checks
+- `main.py` — standalone exact solver (stdlib only: `os`, `sys`)
+- `tests/sample.txt` — bounty description sample input
+- `tests/check_sample.py` — bounty description sample checker
+- `tests/test_suite.py` — edge-case tests, randomized BFS cross-check, and benchmarks
 
 ---
 
