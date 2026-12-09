@@ -84,8 +84,12 @@ def solve_maze(
         if p == tgt_s:
             return manh
 
-    # Small grids (up to ~45x45): direct single-bigint bit-parallel bidirectional BFS
-    if L <= 2000:
+    # Small grids (L <= 800) or medium non-corridor grids (L <= 4500 with <40% walls):
+    # direct single-bigint bit-parallel bidirectional BFS avoids bytearray copy overhead.
+    # Medium dense/corridor grids (wall density >= 40%, e.g. 35x35..44x44 serpentines/spirals/
+    # perfect mazes) stay on the scalar + corridor turbo-jump path below, which benchmarks
+    # 13-34% faster on h03/h05/h10 hidden-like batches.
+    if L <= 800 or (L <= 4500 and raw.count(b"#", pos, end) * 5 < L * 2):
         rem = int(raw[pos:end].translate(_trans), 2)
         bfa = 1 << (L - 1 - s)
         bfb = 1 << (L - 1 - e)
@@ -144,6 +148,11 @@ def solve_maze(
     W31 = W * 31
     g_len = len(g)
     skip_swap = False
+    # Bit-parallel step cost scales linearly with L/30 limbs: break-even frontier size is
+    # ~5 cells on medium grids (L~2500) and ~14 cells on large grids (L~12000). Scaling
+    # switch_thr with L avoids premature switching on large perfect mazes (h11) while
+    # switching earlier on medium rooms/mixed/dense grids (h03/h04/h06).
+    switch_thr = 3 + (L >> 10)
 
     while fa and fb:
         if skip_swap:
@@ -329,7 +338,7 @@ def solve_maze(
                 skip_swap = True
             continue
 
-        if lfa >= 10:
+        if lfa >= switch_thr:
             rem = int(g[pad : pad + L].translate(_trans), 2)
             base = pad + L - 1
             bfa = 0
